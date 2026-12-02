@@ -64,7 +64,7 @@ On the full Age of Empires II dataset (34,860 events × 1,022 features), `data/p
 ## 3. Stage 2a: Vectorized Fold-Scoped Scaling (`CompactFoldScaler`)
 
 ### Implementation (`src/ocpa_encoding.py`)
-- `CompactFoldScaler.fit(compact, train_graph_indices)` computes per-column finite medians, imputes non-finite values with the training median, and computes `mean` and `std` (`ddof=0`, replacing zero std with `1.0`) **strictly on the fold's training graph rows** (`12 Sub-Train` cases for inner SHAP-RFE/LSTM/GNN; `16 Train` cases for outer XGBoost).
+- `CompactFoldScaler.fit(compact, train_graph_indices)` computes per-column finite medians, imputes non-finite values with the training median, and computes `mean` and `std` (`ddof=0`, replacing zero std with `1.0`) **strictly on the fold's `12 Sub-Train` cases** (excluding both `4 Sub-Val` and `4 Test` cases). This single fold-scoped `inner_scaler` and `12 Sub-Train / 4 Sub-Val` split is shared identically by SHAP-RFE, XGBoost (MAE early stopping), LSTM, and GNN for strict data parity.
 - `transform_split(...)` slices only the requested split graphs and active tier columns, applying the training-fitted `(median, mean, std)` without ever mutating `X_raw` or scaling `y_true`.
 - Verified directly against dict-based `OcpaFeatureScaler` in `tests/test_no_leakage.py::test_ocpa_scaler_strict_train_only_fitting_and_encoding_alignment`.
 
@@ -73,7 +73,7 @@ On the full Age of Empires II dataset (34,860 events × 1,022 features), `data/p
 ## 4. Stage 2a/2c: Lazy Causal Prefix Windowing for LSTM (`CausalPrefixSequenceDataset`)
 
 ### Motivation
-Pre-allocating all overlapping sliding windows `(N_events, window_size=20, F)` for 21k+ Sub-Train events and ~710–1,022 Tier 3 features required up to **1.7 GB** per dense array.
+Pre-allocating all overlapping sliding windows `(N_events, window_size, F)` (e.g., `window_size=20`) for 21k+ Sub-Train events and ~710–1,022 Tier 3 features required up to **1.7 GB** per dense array.
 
 ### Implementation (`src/ocpa_encoding.py`, `src/models/seq_lstm.py`)
 - `CausalPrefixSequenceDataset` is a PyTorch `Dataset` wrapping the fold's scaled 2D array `(N_split, F)` and per-case row slices `(case_start, case_end)`.

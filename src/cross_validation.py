@@ -643,32 +643,39 @@ def run_cross_validation_in_memory(
         }
         tier_display = {"T1": "Tier 1", "T2": "Tier 2", "T3": "Tier 3"}
 
-        # Outer-fold scaler (fit strictly on all 16 Train graphs) for XGBoost
-        outer_scaler = CompactFoldScaler().fit(compact, train_idx)
-
         # ------------------------------------------------------------------
         # Step 4: Train & evaluate XGBoost, LSTM (lazy Dataset), and GNN
+        #         strictly on the identical 12 Sub-Train / 4 Sub-Val split
+        #         scaled by inner_scaler (fair data & early-stopping parity)
         # ------------------------------------------------------------------
         for tier_idx, (tier_code, active_keys) in enumerate(active_tier_map.items()):
             tier_seed = seed + fold_id * 100 + tier_idx * 10
             tier_label = tier_display[tier_code]
             shap_sec = fold_shap_rfe_sec if tier_code == "T3" else 0.0
 
-            # 1. XGBoost (outer 16 Train graphs)
+            # Inner-scaled compact split shared identically by XGBoost, LSTM, and GNN
             t0 = time.perf_counter()
-            X_tr_arr, y_tr_tab, _, _, _ = outer_scaler.transform_split(
-                compact, train_idx, active_keys, case_col=case_col, event_col=event_col
+            X_st, y_st, _, st_slices, st_edges = inner_scaler.transform_split(
+                compact, sub_train_idx, active_keys, case_col=case_col, event_col=event_col
             )
-            X_te_arr, _, te_tab_meta, _, _ = outer_scaler.transform_split(
+            X_sv, y_sv, _, sv_slices, sv_edges = inner_scaler.transform_split(
+                compact, sub_val_idx, active_keys, case_col=case_col, event_col=event_col
+            )
+            X_te_in, y_te_in, te_in_meta, te_slices, te_edges = inner_scaler.transform_split(
                 compact, test_idx, active_keys, case_col=case_col, event_col=event_col
             )
-            X_tr_tab = pd.DataFrame(X_tr_arr, columns=active_keys)
-            X_te_tab = pd.DataFrame(X_te_arr, columns=active_keys)
-            t_enc = time.perf_counter() - t0
+            t_inner_scale = time.perf_counter() - t0
+
+            # 1. XGBoost (12 Sub-Train / 4 Sub-Val with MAE early stopping)
+            t0 = time.perf_counter()
+            X_tr_tab = pd.DataFrame(X_st, columns=active_keys)
+            X_va_tab = pd.DataFrame(X_sv, columns=active_keys)
+            X_te_tab = pd.DataFrame(X_te_in, columns=active_keys)
+            t_enc = t_inner_scale + (time.perf_counter() - t0)
 
             xgb_model = TabularXGBModel(config=config, random_seed=tier_seed)
             t0 = time.perf_counter()
-            xgb_model.fit(X_tr_tab, y_tr_tab)
+            xgb_model.fit(X_tr_tab, y_st, X_val=X_va_tab, y_val=y_sv)
             t_train = time.perf_counter() - t0
 
             t0 = time.perf_counter()
@@ -676,7 +683,7 @@ def run_cross_validation_in_memory(
             t_pred = time.perf_counter() - t0
 
             fold_preds[f"Pred_XGB_{tier_code}"] = _align_predictions_to_base(
-                base_test_meta, te_tab_meta, xgb_preds, case_col, event_col
+                base_test_meta, te_in_meta, xgb_preds, case_col, event_col
             )
             runtime_rows.append(
                 {
@@ -692,20 +699,7 @@ def run_cross_validation_in_memory(
                     "SHAP_RFE_Seconds": shap_sec,
                 }
             )
-            del X_tr_arr, X_te_arr, X_tr_tab, X_te_tab, xgb_model
-
-            # Inner-scaled compact split shared by LSTM and GNN for this tier
-            t0 = time.perf_counter()
-            X_st, y_st, _, st_slices, st_edges = inner_scaler.transform_split(
-                compact, sub_train_idx, active_keys, case_col=case_col, event_col=event_col
-            )
-            X_sv, y_sv, _, sv_slices, sv_edges = inner_scaler.transform_split(
-                compact, sub_val_idx, active_keys, case_col=case_col, event_col=event_col
-            )
-            X_te_in, y_te_in, te_in_meta, te_slices, te_edges = inner_scaler.transform_split(
-                compact, test_idx, active_keys, case_col=case_col, event_col=event_col
-            )
-            t_inner_scale = time.perf_counter() - t0
+            del X_tr_tab, X_va_tab, X_te_tab, xgb_model
 
             # 2. LSTM (memory-safe lazy causal prefix Dataset; zero 3D tensor bloat)
             t0 = time.perf_counter()

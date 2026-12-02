@@ -69,6 +69,7 @@ class TabularXGBModel(BaseOCPMModel):
         use_es = X_val is not None and y_val is not None and len(X_val) > 0
         if use_es:
             params["early_stopping_rounds"] = self._early_stopping_rounds
+            params["eval_metric"] = "mae"
 
         self._model = XGBRegressor(**params)
         y_tr = np.asarray(y_train, dtype=np.float64)
