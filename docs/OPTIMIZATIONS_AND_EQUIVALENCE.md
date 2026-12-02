@@ -89,6 +89,10 @@ Pre-allocating all overlapping sliding windows `(N_events, window_size=20, F)` f
 - Replaces `X_sub_train.corr(method="pearson")` with mean-centered, L2-normalized BLAS matrix multiplication `np.abs(normed.T @ normed)` (handling constant zero-norm columns cleanly as `0.0` correlation).
 - Uses the exact same greedy iterative removal of pairs with $|r| > 0.85$ (dropping the feature with higher mean $|r|$ to remaining features, tie-breaking lexicographically) fit strictly on `X_sub_train`.
 
+### Methodological Note: SHAP-RFE Surrogate Model-Dependence (Transparency Warning)
+- **Known limitation:** SHAP values explain a specific fitted model rather than an architecture-agnostic property of the data. Because nested Tier 3 SHAP-RFE uses `XGBRegressor` + `TreeExplainer` as a single shared surrogate across XGBoost, LSTM, and GNN, the selected Tier 3 subset carries potential **tree-surrogate inductive-bias alignment** favoring tree-based splits over neural representations.
+- **Design rationale:** Sharing one identical Tier 3 feature subset per fold guarantees **controlled input parity** across the 3×3 Representation × Architecture matrix (preventing confounding between architecture differences and different input spaces) while keeping nested RFE computationally tractable. In addition, iterative retraining after pre-RFE collinearity filtering addresses within-surrogate attribution shift and redundancy dilution, while validation-only SHAP + rollback guards against in-sample overfitting. Model-native selectors (e.g., Expected Gradients / GradientSHAP per neural architecture) remain a direction for future work.
+
 ---
 
 ## 6. Anti-Leakage Invariant Compliance Check

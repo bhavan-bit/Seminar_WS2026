@@ -141,7 +141,7 @@ models:
     hidden_dim: 64
     num_layers: 2
     dropout: 0.2
-    window_size: 20
+    window_size: 5
     batch_size: 64
     learning_rate: 0.001
     epochs: 50
