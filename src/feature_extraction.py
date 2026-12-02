@@ -345,15 +345,17 @@ def _apply_strict_leading_type_executions(ocel: OCEL, leading_type: str) -> OCEL
     case_events_by_obj: dict[str, list[Any]] = {}
     case_objs_by_obj: dict[str, set[tuple[str, str]]] = {}
 
-    for row in log_df.itertuples(index=False):
-        eid = getattr(row, "event_id")
-        lead_objs = getattr(row, resolved)
+    event_ids = log_df["event_id"].tolist()
+    lead_col = log_df[resolved].tolist()
+    ot_cols = [(ot, log_df[ot].tolist()) for ot in ocel.object_types]
+
+    for row_idx, (eid, lead_objs) in enumerate(zip(event_ids, lead_col)):
         if not lead_objs:
             continue
         row_all_objs = [
             (ot, str(oid))
-            for ot in ocel.object_types
-            for oid in getattr(row, ot)
+            for ot, col_vals in ot_cols
+            for oid in col_vals[row_idx]
         ]
         for lead_oid in lead_objs:
             key = str(lead_oid)

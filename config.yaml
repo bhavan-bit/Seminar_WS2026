@@ -48,6 +48,9 @@ ocpa:
     - "Villager"
     - "Player"
     - "Session"
+    - "Town Center"
+    - "Barracks"
+    - "Stable"
   # Process execution extraction method:
   #   - "strict_leading_type": disjoint cases by leading_type (no cross-case duplication via parent objects)
   #   - "leading_type": native ocpa leading-type extraction
